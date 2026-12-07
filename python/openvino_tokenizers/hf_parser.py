@@ -92,7 +92,11 @@ def parse_bert_normalizer(normalizer_dict: dict[str, Any]) -> list[Normalization
         steps.append(RegexNormalizationStep.handle_chinese_chars_regex())
 
     # https://github.com/huggingface/tokenizers/blob/8c9cfb0b689bce00b615b9557a9a767f286d7a33/tokenizers/src/normalizers/bert.rs#L127
-    if normalizer_dict.get("strip_accents") or normalizer_dict["lowercase"]:
+    # strip_accents defaults to lowercase only when it is unset (None); an explicit False disables it
+    strip_accents = normalizer_dict.get("strip_accents")
+    if strip_accents is None:
+        strip_accents = normalizer_dict["lowercase"]
+    if strip_accents:
         steps.append(NormalizeUnicode("NFD"))
         steps.append(RegexNormalizationStep.strip_accents_regex())
 

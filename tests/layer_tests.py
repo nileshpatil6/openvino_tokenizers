@@ -687,3 +687,25 @@ def test_numeric_to_string_passthrough():
     compiled_model = core.compile_model(model)
     result = compiled_model([np.array(["hello", "world", "test"])])[0]
     assert list(result.flatten()) == ["hello", "world", "test"]
+
+
+@pytest.mark.parametrize("lowercase", [True, False])
+@pytest.mark.parametrize("strip_accents", [None, True, False])
+def test_bert_normalizer_strip_accents(lowercase, strip_accents):
+    # HF BertNormalizer strips accents when `strip_accents` is True, or when it is unset (None)
+    # and `lowercase` is True. An explicit `strip_accents=False` must keep accents.
+    from openvino_tokenizers import convert_tokenizer
+    from tokenizers import Tokenizer, models, normalizers, pre_tokenizers
+    from transformers import PreTrainedTokenizerFast
+
+    vocab = {token: idx for idx, token in enumerate(["[UNK]", "cafe", "café", "CAFE", "CAFÉ"])}
+    hf_tokenizer = Tokenizer(models.WordPiece(vocab=vocab, unk_token="[UNK]"))
+    hf_tokenizer.normalizer = normalizers.BertNormalizer(lowercase=lowercase, strip_accents=strip_accents)
+    hf_tokenizer.pre_tokenizer = pre_tokenizers.BertPreTokenizer()
+    tokenizer = PreTrainedTokenizerFast(tokenizer_object=hf_tokenizer, unk_token="[UNK]")
+
+    ov_tokenizer = core.compile_model(convert_tokenizer(tokenizer), "CPU")
+    for text in ["café", "CAFÉ", "cafe"]:
+        expected = hf_tokenizer.encode(text, add_special_tokens=False).ids
+        actual = ov_tokenizer([text])["input_ids"].reshape(-1).tolist()
+        assert actual == expected, f"{text!r}: {actual} != {expected}"
